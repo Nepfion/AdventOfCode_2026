@@ -29,12 +29,12 @@ fn solve(map: &str, rotated: bool) -> usize {
 
 fn check_quad(map: &[u8], c: usize, r: usize, cols: usize, rows: usize, rotated: bool) -> usize {
     let top_left = cols * r + c;
-    if !rotated {
-        if map[top_left] != b'#' {
-            return 0;
-        }
+    let mut result = 0;
+    if map[top_left] != b'#' {
+        return 0;
+    }
 
-        let mut result = 0;
+    if !rotated {
         for width in 1..(cols - c).min(rows - r) {
             let right = top_left + width;
             let bot_left = cols * (r + width) + c;
@@ -44,14 +44,7 @@ fn check_quad(map: &[u8], c: usize, r: usize, cols: usize, rows: usize, rotated:
                 result += 1;
             }
         }
-
-        result
     } else {
-        if map[top_left] != b'#' {
-            return 0;
-        }
-
-        let mut result = 0;
         for dy in 0..=c.min(rows - r - 1) {
             for w in 1..(cols - c).min(rows - r - dy) {
                 let right = top_left + dy * cols + w;
@@ -63,9 +56,8 @@ fn check_quad(map: &[u8], c: usize, r: usize, cols: usize, rows: usize, rotated:
                 }
             }
         }
-
-        result
     }
+    result
 }
 
 #[cfg(test)]
