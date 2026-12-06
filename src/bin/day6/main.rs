@@ -41,7 +41,7 @@ fn build_graph(inp: &str) -> HashMap<i32, Vec<i32>> {
     graph
 }
 
-fn solve_part2(inp: &str, known_coords: [(i32, i32); 3], target: i32) -> (i32, i32) {
+fn solve_part2(inp: &str, [p1, p2, p3]: [(i32, i32); 3], target: i32) -> (i32, i32) {
     let graph = build_graph(inp);
 
     fn get_shortest_dist(graph: &HashMap<i32, Vec<i32>>, from: i32, to: i32) -> i32 {
@@ -72,6 +72,33 @@ fn solve_part2(inp: &str, known_coords: [(i32, i32); 3], target: i32) -> (i32, i
         (to.0 - from.0).abs() + (to.1 - from.1).abs()
     }
 
+    fn find_coords_by_dist(distances: &[i32], known_coords: &[(i32, i32)]) -> Option<(i32, i32)> {
+        assert_eq!(distances.len(), known_coords.len());
+
+        let mut res: Option<(i32, i32)> = None;
+        let (&(firstx, firsty), _) = known_coords.split_first()?;
+        for dy in 0..=distances[0] {
+            let dx = distances[0] - dy;
+            for (sx, sy) in [(1, 1), (-1, 1), (1, -1), (-1, -1)] {
+                let candidate = (firstx + sx * dx, firsty + sy * dy);
+
+                let mut valid = true;
+                for i in 1..distances.len() {
+                    valid &= manhattan_2d(candidate, known_coords[i]) == distances[i];
+                    if !valid {
+                        break;
+                    }
+                }
+
+                if valid && res.is_none() {
+                    res = Some(candidate);
+                }
+            }
+        }
+
+        res
+    }
+
     println!("1->2026: {}", get_shortest_dist(&graph, 1, target));
     println!("2->2026: {}", get_shortest_dist(&graph, 2, target));
     println!("3->2026: {}", get_shortest_dist(&graph, 3, target));
@@ -87,43 +114,16 @@ fn solve_part2(inp: &str, known_coords: [(i32, i32); 3], target: i32) -> (i32, i
             let cd1 = get_shortest_dist(&graph, 1, *k);
             let cd2 = get_shortest_dist(&graph, 2, *k);
             let cd3 = get_shortest_dist(&graph, 3, *k);
-            let mut corner: (i32, (i32, i32)) = (0, (0, 0));
 
-            'corner_search: for dy in 0..=cd1 {
-                let dx = cd1 - dy;
-                for (sx, sy) in [(1, 1), (-1, 1), (1, -1), (-1, -1)] {
-                    let candidate = (known_coords[0].0 + sx * dx, known_coords[0].1 + sy * dy);
-                    if manhattan_2d(candidate, known_coords[1]) == cd2
-                        && manhattan_2d(candidate, known_coords[2]) == cd3
-                    {
-                        corner = (*k, candidate);
-                        break 'corner_search;
-                    }
+            if let Some(corner_coord) = find_coords_by_dist(&[cd1, cd2, cd3], &[p1, p2, p3]) {
+                let d4 = get_shortest_dist(&graph, *k, target);
+                if let Some(res) =
+                    find_coords_by_dist(&[d1, d2, d3, d4], &[p1, p2, p3, corner_coord])
+                {
+                    return res;
                 }
-            }
-            let d4 = get_shortest_dist(&graph, corner.0, target);
-
-            let mut result_candidate: Option<(i32, i32)> = None;
-            'try_corner: for dy in 0..=d1 {
-                let dx = d1 - dy;
-                for (sx, sy) in [(1, 1), (-1, 1), (1, -1), (-1, -1)] {
-                    let candidate = (known_coords[0].0 + sx * dx, known_coords[0].1 + sy * dy);
-                    if manhattan_2d(candidate, known_coords[1]) == d2
-                        && manhattan_2d(candidate, known_coords[2]) == d3
-                        && manhattan_2d(candidate, corner.1) == d4
-                    {
-                        if result_candidate.is_none() {
-                            result_candidate = Some(candidate);
-                        } else {
-                            result_candidate = None;
-                            break 'try_corner;
-                        }
-                    }
-                }
-            }
-
-            if let Some(res) = result_candidate {
-                return res;
+            } else {
+                continue;
             }
         }
     }
