@@ -53,10 +53,7 @@ parse_file(File, Map) :-
 
 solve(Target, Point) :-
     parse_file('input.txt', Map),
-    (   get_assoc(Target, Map, Point)
-    ->  true
-    ;   throw(error(unknown_point(Target), _))
-    ).
+    get_assoc(Target, Map, Point).
 
 :- solve("X", point(X, Y)),
     format('X: ~w,~w~n', [X, Y]).
