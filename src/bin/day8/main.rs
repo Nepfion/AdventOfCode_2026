@@ -22,7 +22,6 @@ fn get_start_index_for_step(seed: &str, mut step: usize) -> usize {
     (step + 1) * step / 2 + seed.len()
 }
 
-
 fn get_step_for_index(seed: &str, index: usize) -> usize {
     if index < seed.len() {
         return 0;
@@ -34,7 +33,7 @@ fn get_step_for_index(seed: &str, index: usize) -> usize {
 
 fn get_previous_index_of(seed: &str, index: usize) -> usize {
     if index < seed.len() {
-        return index
+        return index;
     }
 
     let step = get_step_for_index(seed, index);
@@ -81,15 +80,15 @@ mod tests {
     #[test]
     fn part2() {
         let seed = "abcde";
-        assert_eq!( get_step_count(seed, 59, 8), 11);
-        assert_eq!( get_step_count(seed, 59 + 100000000000000, 8), 14142136);
+        assert_eq!(get_step_count(seed, 59, 8), 11);
+        assert_eq!(get_step_count(seed, 59 + 100000000000000, 8), 14142136);
 
         assert_eq!(get_start_index_for_step(seed, 0), 0);
         assert_eq!(get_start_index_for_step(seed, 1), seed.len());
         assert_eq!(get_start_index_for_step(seed, 2), seed.len() + 1);
         assert_eq!(get_start_index_for_step(seed, 10), 50);
         assert_eq!(get_start_index_for_step(seed, 11), 60);
-        
+
         assert_eq!(get_step_for_index(seed, 2), 0);
         assert_eq!(get_step_for_index(seed, 5), 1);
         assert_eq!(get_step_for_index(seed, 6), 2);
