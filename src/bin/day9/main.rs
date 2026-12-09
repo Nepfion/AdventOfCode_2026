@@ -15,157 +15,88 @@ fn main() {
     println!("Part 2: {}", solve(&input, true).0);
 }
 
-fn connect(grid: &[Vec<u8>], x: usize, y: usize) -> u8 {
-    if grid[y][x] != 0b1111 {
-        return 0b1111;
-    }
-    let mut res: Option<u8> = None;
-
-    if grid[y - 1][x] != 0b1111 && (grid[y - 1][x] & 0b0001) != 0 {
-        if grid[y + 1][x] != 0b1111 && (grid[y + 1][x] & 0b0010) != 0 {
-            return 0b0011;
-        }
-        if grid[y][x - 1] != 0b1111 && (grid[y][x - 1] & 0b0100) != 0 {
-            return 0b1010;
-        }
-        if grid[y][x + 1] != 0b1111 && (grid[y][x + 1] & 0b1000) != 0 {
-            return 0b0110;
-        }
-    }
-
-    if grid[y + 1][x] != 0b1111 && (grid[y + 1][x] & 0b0010) != 0 {
-        if grid[y][x - 1] != 0b1111 && (grid[y][x - 1] & 0b0100) != 0 {
-            return 0b1001;
-        }
-        if grid[y][x + 1] != 0b1111 && (grid[y][x + 1] & 0b1000) != 0 {
-            return 0b0101;
-        }
-    }
-
-    if grid[y][x - 1] != 0b1111
-        && (grid[y][x - 1] & 0b0100) != 0
-        && grid[y][x + 1] != 0b1111
-        && (grid[y][x + 1] & 0b1000) != 0
-    {
-        return 0b1100;
-    }
-
-    if ((grid[y - 1][x] & 0b0001) | (grid[y + 1][x] & 0b0010)) == 0b0011 {
-        res = Some(0b0011);
-    }
-
-    if ((grid[y][x - 1] & 0b0100) | (grid[y][x + 1] & 0b1000)) == 0b1100 {
-        if res.is_some() {
-            return 0b1111;
-        }
-        res = Some(0b1100);
-    }
-
-    if ((grid[y - 1][x] & 0b0001) | (grid[y][x - 1] & 0b0100)) == 0b0101 {
-        if res.is_some() {
-            return 0b1111;
-        }
-        res = Some(0b1010);
-    }
-
-    if ((grid[y - 1][x] & 0b0001) | (grid[y][x + 1] & 0b1000)) == 0b1001 {
-        if res.is_some() {
-            return 0b1111;
-        }
-        res = Some(0b0110);
-    }
-
-    if ((grid[y + 1][x] & 0b0010) | (grid[y][x - 1] & 0b0100)) == 0b0110 {
-        if res.is_some() {
-            return 0b1111;
-        }
-        res = Some(0b1001);
-    }
-    if ((grid[y + 1][x] & 0b0010) | (grid[y][x + 1] & 0b1000)) == 0b1010 {
-        if res.is_some() {
-            return 0b1111;
-        }
-        res = Some(0b0101);
-    }
-
-    res.unwrap_or(0b1111)
+struct Wire {
+    symbol: char,
+    topo: u8,
+    base_cost: usize,
 }
+
+impl Wire {
+    const fn new(symbol: char, topo: u8, base_cost: usize) -> Self {
+        Self {
+            symbol,
+            topo,
+            base_cost,
+        }
+    }
+}
+
+fn get_cost(topo: u8, x: usize, y: usize) -> usize {
+    let base_cost = WIRES.iter().find(|w| topo == w.topo).unwrap().base_cost;
+    base_cost * (1 + y + 1000 * x)
+}
+
+#[rustfmt::skip]
+mod consts {
+    pub const DOWN: u8     = 0b0001;
+    pub const UP: u8       = 0b0010;
+    pub const RIGHT: u8    = 0b0100;
+    pub const LEFT: u8     = 0b1000;
+    pub const OBSTACLE: u8 = 0b0000;
+    pub const UNKNOWN: u8  = UP | DOWN | LEFT | RIGHT;
+}
+pub use consts::*;
+
+const WIRES: [Wire; 8] = [
+    Wire::new('#', OBSTACLE, 0),
+    Wire::new('.', UNKNOWN, 0),
+    Wire::new('-', LEFT | RIGHT, 3),
+    Wire::new('|', UP | DOWN, 2),
+    Wire::new('F', DOWN | RIGHT, 5),
+    Wire::new('7', DOWN | LEFT, 7),
+    Wire::new('L', UP | RIGHT, 11),
+    Wire::new('J', UP | LEFT, 13),
+];
 
 struct Map {
     data: Vec<Vec<u8>>,
-    obstacles_count: usize,
-    unknown_count: usize,
 }
 
-fn parse_map(input: &str) -> Map {
-    let mut data: Vec<Vec<u8>> = Vec::new();
-    let mut obstacles_count: usize = 0;
-    let mut unknown_count: usize = 0;
-
-    let width = input.lines().next().unwrap().chars().count();
-    data.push(vec![0b0000; width + 2]);
-    for l in input.lines() {
-        let mut bit_line = Vec::new();
-        bit_line.push(0b0000);
-        for c in l.chars() {
-            bit_line.push(match c {
-                '.' => {
-                    unknown_count += 1;
-                    0b1111
-                }
-                '#' => {
-                    obstacles_count += 1;
-                    0b0000
-                }
-                '-' => 0b1100,
-                '|' => 0b0011,
-                'F' => 0b0101,
-                '7' => 0b1001,
-                'L' => 0b0110,
-                'J' => 0b1010,
-                _ => panic!("unknown symbol"),
-            });
+impl Map {
+    fn new(input: &str) -> Self {
+        let width = input.lines().next().unwrap().chars().count();
+        let mut data = vec![vec![OBSTACLE; width + 2]];
+        for l in input.lines() {
+            let mut row = vec![OBSTACLE];
+            for c in l.chars() {
+                row.push(
+                    WIRES
+                        .iter()
+                        .find(|w| w.symbol == c)
+                        .expect("unknown symbol")
+                        .topo,
+                );
+            }
+            row.push(OBSTACLE);
+            data.push(row);
         }
-        bit_line.push(0b0000);
-        data.push(bit_line);
-    }
-    data.push(vec![0b0000; width + 2]);
-    Map {
-        data,
-        obstacles_count,
-        unknown_count,
+        data.push(vec![OBSTACLE; width + 2]);
+        Self { data }
     }
 }
 
-fn get_cost(trace: u8, x: usize, y: usize) -> usize {
-    let basecost = match trace {
-        0b0011 => 2,
-        0b1100 => 3,
-        0b0101 => 5,
-        0b1001 => 7,
-        0b0110 => 11,
-        0b1010 => 13,
-        _ => 0,
-    };
-
-    basecost * (1 + y + 1000 * x)
-}
-
+#[cfg(test)]
 fn get_map_as_string(map: &[Vec<u8>]) -> String {
     let mut result = String::new();
     for y in 1..(map.len() - 1) {
         for x in 1..(map[0].len() - 1) {
-            result.push(match map[y][x] {
-                0b1111 => '.',
-                0b0000 => '#',
-                0b1100 => '-',
-                0b0011 => '|',
-                0b0101 => 'F',
-                0b1001 => '7',
-                0b0110 => 'L',
-                0b1010 => 'J',
-                _ => panic!("unknown symbol"),
-            });
+            result.push(
+                WIRES
+                    .iter()
+                    .find(|w| w.topo == map[y][x])
+                    .expect("unknown topo")
+                    .symbol,
+            );
         }
         result.push('\n');
     }
@@ -173,205 +104,178 @@ fn get_map_as_string(map: &[Vec<u8>]) -> String {
     result
 }
 
+struct Connections {
+    required: u8,
+    possible: u8,
+}
+
+struct Topo {
+    outgoing: u8,
+    incoming: u8,
+    pos: (usize, usize),
+}
+
+impl Connections {
+    fn allowed(&self, topo: u8) -> bool {
+        topo & self.required == self.required && topo & self.possible == topo
+    }
+
+    fn at(grid: &[Vec<u8>], x: usize, y: usize) -> Self {
+        let mut possible: u8 = 0;
+        let mut required: u8 = 0;
+        for Topo {
+            outgoing,
+            incoming,
+            pos: (x, y),
+        } in get_neighbors(x, y)
+        {
+            let neighbor = grid[y][x];
+            if neighbor == UNKNOWN {
+                possible |= outgoing;
+            } else if neighbor & incoming != 0 {
+                required |= outgoing;
+                possible |= outgoing;
+            }
+        }
+        Self { required, possible }
+    }
+
+    fn forced(&self) -> Option<u8> {
+        if self.required.count_ones() == 2 {
+            Some(self.required)
+        } else if self.possible.count_ones() == 2 {
+            Some(self.possible)
+        } else {
+            None
+        }
+    }
+}
+
+fn get_neighbors(x: usize, y: usize) -> [Topo; 4] {
+    [
+        Topo {
+            outgoing: UP,
+            incoming: DOWN,
+            pos: (x, y - 1),
+        },
+        Topo {
+            outgoing: DOWN,
+            incoming: UP,
+            pos: (x, y + 1),
+        },
+        Topo {
+            outgoing: LEFT,
+            incoming: RIGHT,
+            pos: (x - 1, y),
+        },
+        Topo {
+            outgoing: RIGHT,
+            incoming: LEFT,
+            pos: (x + 1, y),
+        },
+    ]
+}
+
 fn prefill_map(map: &mut [Vec<u8>]) {
-    let mut filled = true;
-    while filled {
-        filled = false;
+    loop {
+        let mut changed = false;
         for y in 1..(map.len() - 1) {
             for x in 1..(map[0].len() - 1) {
-                if map[y][x] == 0b0000 {
+                if map[y][x] != UNKNOWN {
                     continue;
                 }
 
-                let c = connect(map, x, y);
-                if c != 0b1111 {
-                    map[y][x] = c;
-                    filled = true;
+                if let Some(wire) = Connections::at(map, x, y).forced() {
+                    map[y][x] = wire;
+                    changed = true;
                 }
             }
+        }
+
+        if !changed {
+            return;
         }
     }
 }
 
-fn fits(grid: &mut [Vec<u8>], obstacle_count: usize, candidate: u8, x: usize, y: usize) -> bool {
-    let matches: bool = match candidate {
-        0b1100 => {
-            (grid[y][x - 1] & 0b0100) == 0
-                || (grid[y][x + 1] & 0b1000) == 0
-                || (grid[y - 1][x] != 0b1111 && (grid[y - 1][x] & 0b0001) != 0)
-                || (grid[y + 1][x] != 0b1111 && (grid[y + 1][x] & 0b0010) != 0)
+enum Component {
+    Open,
+    Closed(usize),
+}
+
+fn trace_component(grid: &[Vec<u8>], x: usize, y:usize) -> Component {
+    let mut visited = HashSet::new();
+    let mut queue = VecDeque::from([(x, y)]);
+
+    while let Some((x, y)) = queue.pop_front() {
+        let topo = grid[y][x];
+        if topo == UNKNOWN {
+            return Component::Open;
         }
-        0b0011 => {
-            (grid[y - 1][x] & 0b0001) == 0
-                || (grid[y + 1][x] & 0b0010) == 0
-                || (grid[y][x - 1] != 0b1111 && (grid[y][x - 1] & 0b0100) != 0)
-                || (grid[y][x + 1] != 0b1111 && (grid[y][x + 1] & 0b1000) != 0)
+        if topo == OBSTACLE || !visited.insert((y, x)) {
+            continue;
         }
-        0b0101 => {
-            (grid[y - 1][x] != 0b1111 && (grid[y - 1][x] & 0b0001) != 0)
-                || (grid[y + 1][x] & 0b0010) == 0
-                || (grid[y][x + 1] & 0b1000) == 0
-                || (grid[y][x - 1] != 0b1111 && (grid[y][x - 1] & 0b0100) != 0)
+
+        for Topo{outgoing, incoming: _, pos} in get_neighbors(x,y) {
+            if topo & outgoing != 0 {
+                queue.push_back(pos);
+            }
         }
-        0b1001 => {
-            (grid[y - 1][x] != 0b1111 && (grid[y - 1][x] & 0b0001) != 0)
-                || (grid[y + 1][x] & 0b0010) == 0
-                || (grid[y][x + 1] != 0b1111 && (grid[y][x + 1] & 0b1000) != 0)
-                || (grid[y][x - 1] & 0b0100) == 0
+    }
+    Component::Closed(visited.len())
+}
+
+fn fill_map(map: &mut Map, pending: &[(usize, usize)], cell_count: usize) -> bool {
+    let Some((&(x, y), remaining)) = pending.split_first() else {
+        for (y, row) in map.data.iter().enumerate() {
+            if let Some(x) = row.iter().position(|&tile| tile != OBSTACLE) {
+                return match trace_component(&map.data, x, y) {
+                    Component::Closed(n) => n == cell_count,
+                    Component::Open => false,
+                };
+            }
         }
-        0b0110 => {
-            (grid[y - 1][x] & 0b0001) == 0
-                || (grid[y + 1][x] != 0b1111 && (grid[y + 1][x] & 0b0010) != 0)
-                || (grid[y][x - 1] != 0b1111 && (grid[y][x - 1] & 0b0100) != 0)
-                || (grid[y][x + 1] & 0b1000) == 0
-        }
-        0b1010 => {
-            (grid[y - 1][x] & 0b0001) == 0
-                || (grid[y + 1][x] != 0b1111 && (grid[y + 1][x] & 0b0010) != 0)
-                || (grid[y][x - 1] & 0b0100) == 0
-                || (grid[y][x + 1] != 0b1111 && (grid[y][x + 1] & 0b1000) != 0)
-        }
-        _ => panic!(),
+        return cell_count == 0;
     };
 
-    if matches {
-        return false;
-    }
-
-    grid[y][x] = candidate;
-    let mut visited: HashSet<(usize, usize)> = HashSet::new();
-    let mut queue = VecDeque::new();
-    queue.push_back((y, x));
-
-    while let Some((y, x)) = queue.pop_front() {
-        if visited.contains(&(y, x)) {
+    let connections = Connections::at(&map.data, x, y);
+    for w in WIRES.iter().filter(|w| w.topo.count_ones() == 2) {
+        if !connections.allowed(w.topo) {
             continue;
         }
-        match grid[y][x] {
-            0b1111 => return true,
-            0b0000 => continue,
-            0b1100 => {
-                queue.push_back((y, x - 1));
-                queue.push_back((y, x + 1));
-            }
-            0b0011 => {
-                queue.push_back((y - 1, x));
-                queue.push_back((y + 1, x));
-            }
-            0b0101 => {
-                queue.push_back((y, x + 1));
-                queue.push_back((y + 1, x));
-            }
-            0b1001 => {
-                queue.push_back((y, x - 1));
-                queue.push_back((y + 1, x));
-            }
-            0b0110 => {
-                queue.push_back((y - 1, x));
-                queue.push_back((y, x + 1));
-            }
-            0b1010 => {
-                queue.push_back((y - 1, x));
-                queue.push_back((y, x - 1));
-            }
-            _ => panic!("unknown symbol"),
+
+        map.data[y][x] = w.topo;
+        let possible_candidate = match trace_component(&map.data, x, y) {
+            Component::Open => true,
+            Component::Closed(n) => n == cell_count,
+        };
+        if possible_candidate && fill_map(map, remaining, cell_count) {
+            return true;
         }
-        visited.insert((y, x));
+
+        map.data[y][x] = UNKNOWN;
     }
-
-    grid[y][x] = 0b1111;
-    visited.len() == ((grid.len() - 2) * (grid[0].len() - 2) - obstacle_count)
-}
-
-fn fill_map_slow(map: &mut Map, start_x: usize, start_y: usize) -> bool {
-    for y in start_y..(map.data.len() - 1) {
-        let first_x = if y == start_y { start_x } else { 1 };
-        for x in first_x..(map.data[0].len() - 1) {
-            if map.data[y][x] != 0b1111 {
-                continue;
-            }
-
-            for candidate in [0b1100, 0b0011, 0b0101, 0b1001, 0b0110, 0b1010] {
-                if fits(&mut map.data, map.obstacles_count, candidate, x, y) {
-                    map.data[y][x] = candidate;
-                    if fill_map_slow(map, x + 1, y) {
-                        return true;
-                    }
-                    map.data[y][x] = 0b1111;
-                }
-            }
-
-            if map.data[y][x] == 0b1111 {
-                return false;
-            }
-        }
-    }
-
-    check_single_loop(map)
-}
-
-fn check_single_loop(map: &mut Map) -> bool {
-    let mut start_x = 0;
-    let mut start_y = 0;
-    'outer: for y in 1..(map.data.len() - 1) {
-        for x in 1..(map.data[0].len() - 1) {
-            if map.data[y][x] != 0b0000 {
-                start_x = x;
-                start_y = y;
-                break 'outer;
-            }
-        }
-    }
-
-    let mut visited: HashSet<(usize, usize)> = HashSet::new();
-    let mut queue = VecDeque::new();
-    queue.push_back((start_y, start_x));
-
-    while let Some((y, x)) = queue.pop_front() {
-        if visited.contains(&(y, x)) {
-            continue;
-        }
-        match map.data[y][x] {
-            0b1111 => continue,
-            0b0000 => continue,
-            0b1100 => {
-                queue.push_back((y, x - 1));
-                queue.push_back((y, x + 1));
-            }
-            0b0011 => {
-                queue.push_back((y - 1, x));
-                queue.push_back((y + 1, x));
-            }
-            0b0101 => {
-                queue.push_back((y, x + 1));
-                queue.push_back((y + 1, x));
-            }
-            0b1001 => {
-                queue.push_back((y, x - 1));
-                queue.push_back((y + 1, x));
-            }
-            0b0110 => {
-                queue.push_back((y - 1, x));
-                queue.push_back((y, x + 1));
-            }
-            0b1010 => {
-                queue.push_back((y - 1, x));
-                queue.push_back((y, x - 1));
-            }
-            _ => panic!("unknown symbol"),
-        }
-        visited.insert((y, x));
-    }
-
-    visited.len() == ((map.data.len() - 2) * (map.data[0].len() - 2) - map.obstacles_count)
+    false
 }
 
 fn solve(input: &str, full: bool) -> (usize, Vec<Vec<u8>>) {
-    let mut map = parse_map(input);
+    let mut map = Map::new(input);
 
     prefill_map(&mut map.data);
     if full {
-        assert!(fill_map_slow(&mut map, 1, 1));
+        let mut trace_count = 0;
+        let mut pending = Vec::new();
+        for (y, row) in map.data.iter().enumerate() {
+            for (x, &tile) in row.iter().enumerate() {
+                if tile != OBSTACLE {
+                    trace_count += 1;
+                }
+                if tile == UNKNOWN {
+                    pending.push((x, y));
+                }
+            }
+        }
+        assert!(fill_map(&mut map, &pending, trace_count));
     }
 
     let mut cost = 0;
