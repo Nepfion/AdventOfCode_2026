@@ -132,6 +132,51 @@ fn solve_part1(rooms: &HashMap<char, Room>, rec_expansions: usize) -> usize {
     let start_room = &rooms[&start_room_name];
     let width = start_room.recursive[0].len();
     let height = start_room.recursive.len();
+
+    // All possible paths for room 'char' from it's entries to vec of exits and their costs
+    // for each level;
+    // For example: costs[0][('T', (0, 2))] = [(6, (4, 2)), (6 (2, 0)), (4, (2, 4))]
+    // T:
+    // 92tt9
+    // 2929t
+    // TTt2T
+    // ttt29
+    // 99t9t
+
+    // ##.##
+    // ##..#
+    // ..#..
+    // #...#
+    // ##.##
+    //
+    // Level 1:
+    // ##.####.####.####.####.##
+    // ###.##..####..###..####.#
+    // ..#....#....#....#....#..
+    // #.#####..##..###..###.###
+    // ##.####.####.####.####.##
+    // ##.####.####.####.####.##
+    // #..#####.##..#####.###..#
+    // ..#....#....#....#....#..
+    // ##..##.#####..##.####..##
+    // ##.####.####.####.####.##
+    // ##.####.####.####.####.##
+    // ##..###..###..##..####..#
+    // ..#....#....#....#....#..
+    // #...##...##..####..##...#
+    // ##.####.####.####.####.##
+    // ##.####.####.####.####.##
+    // ##..###..###..##..#####.#
+    // ..#....#....#....#....#..
+    // #..###..###..####..##.###
+    // ##.####.####.####.####.##
+    // ##.####.####.####.####.##
+    // ###.####.###..####.###..#
+    // ..#....#....#....#....#..
+    // #.####.####..###.####..##
+    // ##.####.####.####.####.##
+    //
+    // Level 0 is mundane layout
     let mut costs =
         vec![HashMap::<(char, Point), Vec::<(usize, Point)>>::new(); rec_expansions + 2];
     let endpoints = [
@@ -140,6 +185,9 @@ fn solve_part1(rooms: &HashMap<char, Room>, rec_expansions: usize) -> usize {
         (width / 2, 0),
         (width / 2, height - 1),
     ];
+    // Init level 0 from mundane layout:
+    // iterate over each room and it's each entry, if path exists from this entry to exit, then add
+    // to costs
     for (room_name, room) in rooms {
         for (x, y) in endpoints {
             for (i, dir) in [Entry::Left, Entry::Right, Entry::Top, Entry::Bottom]
@@ -162,17 +210,23 @@ fn solve_part1(rooms: &HashMap<char, Room>, rec_expansions: usize) -> usize {
 
     let mut room_size = width;
     for level in 1..=rec_expansions + 1 {
+        // we need only previous level and current
         let (prev, next) = costs.split_at_mut(level);
         let prev = &prev[level - 1];
         let next = &mut next[0];
 
         for (&room_name, room) in rooms {
+            // on the last rec expansion we need only start room, so avoid unnesaccary computation
             if level == rec_expansions + 1 && room_name != start_room_name {
                 continue;
             }
 
+            // we need to prepare list of candidates: points that describe perimeter of the room,
+            // on level 0 our candidates were only known endpoints.
+            // for each candidate we will build a list of it's paths to other candidates.
+            // For level 0, candidates.len() == 4, for level 1 - 20, level 2 - 100, etc...
+            // Each candidate: (x, y, (prev_x, prev_y))
             let mut candidates = vec![];
-
             for y in 0..height {
                 for x in 0..width {
                     if x != 0 && x != width - 1 && y != 0 && y != height - 1 {
@@ -180,11 +234,16 @@ fn solve_part1(rooms: &HashMap<char, Room>, rec_expansions: usize) -> usize {
                     }
 
                     let cur_room_name = room.recursive[y][x];
+                    // iterate over entry points of previous level: for level 1, prev count is 4,
+                    // since each mundane room has 4 entries
                     for &(name, (px, py)) in prev.keys() {
                         if name != cur_room_name {
                             continue;
                         }
-
+                        
+                        // We need to find those exits that lead us to adjacent rooms on current
+                        // level. Some of entries lead us to inner rooms of previous level, we
+                        // don't need them.
                         if (x == 0 && px == 0)
                             || (x == width - 1 && px == room_size - 1)
                             || (y == 0 && py == 0)
@@ -196,12 +255,17 @@ fn solve_part1(rooms: &HashMap<char, Room>, rec_expansions: usize) -> usize {
                 }
             }
 
+            // sx, sy - coordinates of room in current level,
+            // start - coordinates of point in prev level
             for (sx, sy, start) in candidates {
                 let mut pq = BinaryHeap::new();
+                // visited stores visited room on current level and the point from which we enter
+                // this room
                 let mut visited: HashSet<(usize, usize, Point)> = HashSet::new();
 
                 let mut exits = HashMap::<Point, usize>::new();
 
+                // convert to global coordinates of current level
                 let start_point = (sx * room_size + start.0, sy * room_size + start.1);
                 pq.push(Reverse((0usize, (sx, sy, start))));
 
@@ -210,6 +274,7 @@ fn solve_part1(rooms: &HashMap<char, Room>, rec_expansions: usize) -> usize {
                         continue;
                     }
                     let cur_room_name = room.recursive[y][x];
+                    // find paths for outer entry of previous level to adjacent rooms of previous level
                     let Some(paths) = prev.get(&(cur_room_name, entry)) else {
                         continue;
                     };
@@ -217,20 +282,26 @@ fn solve_part1(rooms: &HashMap<char, Room>, rec_expansions: usize) -> usize {
                     for &(dir_cost, (px, py)) in paths {
                         let new_cost = cost + dir_cost;
 
+                        // (px, py) describe where we are now
                         let (dx, dy, new_entry) = if px == 0 {
-                            (-1isize, 0isize, (room_size - 1, py))
+                            (-1isize, 0isize, (room_size - 1, py)) // left
                         } else if px == room_size - 1 {
-                            (1, 0, (0, py))
+                            (1, 0, (0, py)) // right
                         } else if py == 0 {
-                            (0, -1, (px, room_size - 1))
+                            (0, -1, (px, room_size - 1)) // up
                         } else if py == room_size - 1 {
-                            (0, 1, (px, 0))
+                            (0, 1, (px, 0)) // bottom
                         } else {
                             unreachable!();
                         };
 
+                        // derive coordinates for current level, suppose that on level 0 we could
+                        // made from Left to Right, that means that on level 1 we did dx = 1, dy =
+                        // 0 and new_entry (local coords of prev level) now equals (0, height / 2 == py)
                         let new_x = x as isize + dx;
                         let new_y = y as isize + dy;
+                        // if we out of bounds that means we found an exit to adjacent rooms of the
+                        // next level, so here we fill exits
                         if new_x < 0
                             || new_y < 0
                             || new_x >= width as isize
@@ -246,9 +317,11 @@ fn solve_part1(rooms: &HashMap<char, Room>, rec_expansions: usize) -> usize {
                             }
                             continue;
                         }
-
+                        // otherwise, we are walking around current level:
                         let new_x = new_x as usize;
                         let new_y = new_y as usize;
+                        // check for dead end: if the next room on previous level doesn't have a
+                        // key for coordinate new_entry, that means that it has no possible paths.
                         let next_room_name = room.recursive[new_y][new_x];
                         if !prev.contains_key(&(next_room_name, new_entry)) {
                             continue;
@@ -273,11 +346,14 @@ fn solve_part1(rooms: &HashMap<char, Room>, rec_expansions: usize) -> usize {
 
     let mut answer = usize::MAX;
     for (&(room_name, (x, _)), paths) in &costs[rec_expansions + 1] {
+        // looking for most left side of 'T', essentially we iterating over every possible most
+        // left point of global map
         if room_name != start_room_name || x != 0 {
             continue;
         }
 
         for &(cost, (ex, _)) in paths {
+            // we need only most right side, which is equals room_size - 1 at this point
             if ex == room_size - 1 {
                 answer = answer.min(cost);
             }
